@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 import Sidebar from './components/Sidebar.jsx'
 import Navbar from './components/Navbar.jsx'
 import StatusBar from './components/StatusBar.jsx'
@@ -19,11 +20,11 @@ const ORDER = [
   'security_checkpoint', 'human_approval_agent', 'communication_agent',
 ]
 
-export default function App() {
+function InnerApp() {
   const isMobile = () => window.innerWidth <= 1080;
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [currentPage, setCurrentPage] = useState("dashboard");
+  const [currentPage, setCurrentPage] = useState('dashboard');
   const [backendOnline, setBackendOnline] = useState(false)
   const [userId, setUserId] = useState('sunny')
   const [running, setRunning] = useState(false)
@@ -35,22 +36,33 @@ export default function App() {
   const timerRef = useRef(null)
   const startRef = useRef(0)
 
+  const navigate = useNavigate()
+  const location = useLocation()
+
   useEffect(() => {
+    // Sync backend health polling
     checkBackendHealth().then(r => setBackendOnline(r.online))
     const poll = setInterval(() => checkBackendHealth().then(r => setBackendOnline(r.online)), 30000)
     return () => clearInterval(poll)
   }, [])
 
   useEffect(() => {
+    // Keep collapsed state in sync with viewport changes
     const handleResize = () => {
       if (!isMobile()) {
         setCollapsed(false);
         setMobileOpen(false);
       }
     };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  useEffect(() => {
+    // Sync currentPage with the URL path so deep links work
+    const path = location.pathname.replace(/^\//, '') || 'dashboard'
+    if (path !== currentPage) setCurrentPage(path)
+  }, [location.pathname])
 
   async function handleAnalyze(text) {
     setRunning(true)
@@ -82,30 +94,12 @@ export default function App() {
     }
   }
 
-  function renderCurrentPage() {
-    switch (currentPage) {
-      case 'map':       return <LiveMap />
-      case 'incidents': return <Incidents />
-      case 'agents':    return <AIAgents />
-      case 'resources': return <Resources />
-      case 'hospitals': return <Hospitals />
-      case 'shelters':  return <Shelters />
-      case 'reports':   return <Reports />
-      case 'emergency-contacts': return <EmergencyContacts />
-      default:          return (
-        <Dashboard
-          ORDER={ORDER}
-          running={running}
-          activeIndex={activeIndex}
-          elapsed={elapsed}
-          result={result}
-          error={error}
-          userId={userId}
-          setUserId={setUserId}
-          onAnalyze={handleAnalyze}
-        />
-      )
-    }
+  // wrapper to navigate and update internal state when sidebar items are clicked
+  function goTo(pageId) {
+    setCurrentPage(pageId)
+    const path = pageId === 'dashboard' ? '/' : `/${pageId}`
+    if (location.pathname !== path) navigate(path)
+    if (isMobile()) setMobileOpen(false)
   }
 
   return (
@@ -128,7 +122,7 @@ export default function App() {
             }
           }}
           currentPage={currentPage}
-          setCurrentPage={setCurrentPage}
+          setCurrentPage={goTo}
         />
       </>
       <div className="app__main">
@@ -143,9 +137,53 @@ export default function App() {
             }
           }}
         />
-        {renderCurrentPage()}
+
+        <Routes>
+          <Route path="/" element={<Dashboard
+            ORDER={ORDER}
+            running={running}
+            activeIndex={activeIndex}
+            elapsed={elapsed}
+            result={result}
+            error={error}
+            userId={userId}
+            setUserId={setUserId}
+            onAnalyze={handleAnalyze}
+          />} />
+
+          <Route path="/map" element={<LiveMap />} />
+          <Route path="/incidents" element={<Incidents />} />
+          <Route path="/agents" element={<AIAgents />} />
+          <Route path="/resources" element={<Resources />} />
+          <Route path="/hospitals" element={<Hospitals />} />
+          <Route path="/shelters" element={<Shelters />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/emergency-contacts" element={<EmergencyContacts />} />
+
+          {/* fallback to dashboard */}
+          <Route path="*" element={<Dashboard
+            ORDER={ORDER}
+            running={running}
+            activeIndex={activeIndex}
+            elapsed={elapsed}
+            result={result}
+            error={error}
+            userId={userId}
+            setUserId={setUserId}
+            onAnalyze={handleAnalyze}
+          />} />
+        </Routes>
+
         <StatusBar backendOnline={backendOnline} activeIncidents={incidentCount} />
       </div>
     </div>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <InnerApp />
+    </BrowserRouter>
   )
 }
